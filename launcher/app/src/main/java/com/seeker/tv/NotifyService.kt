@@ -86,6 +86,12 @@ class NotifyService : Service() {
                 } else if (place != null || lat != null || lon != null) {
                     Log.w(TAG, "SET: weather location needs place, lat and lon")
                 }
+                // SLATE lights: "Overhead=<mac>,<mac>;Lamp=<mac>" (only these bulbs are ever controlled; "" clears)
+                i.getStringExtra("lights")?.let { groups ->
+                    c.getSharedPreferences("lights", MODE_PRIVATE).edit().clear().putString("groups", groups.trim()).apply()
+                    prefs.edit().putLong("lights_rev", System.currentTimeMillis()).apply()  // MainActivity reloads
+                    Log.i(TAG, "SET: lights (${groups.split(';').count { it.contains('=') }} groups)")
+                }
                 return
             }
             val title = i.getStringExtra("title") ?: return

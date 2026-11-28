@@ -59,7 +59,7 @@ body {
 .scard .det { position: absolute; right: 20px; top: 46px; font-size: 20px; color: var(--text2); }
 
 /* app row */
-.row { position: absolute; left: 0; top: 610px; height: 189px; width: 100%; transition: transform .35s var(--ease); }
+.row { position: absolute; left: 0; top: 500px; height: 189px; width: 100%; transition: transform .35s var(--ease); }
 .tile {
   position: absolute; top: 0; width: 336px; height: 189px; border-radius: 22px; overflow: hidden;
   transition: transform .3s var(--spring), filter .3s var(--ease), box-shadow .3s var(--ease), left .35s var(--ease), opacity .25s var(--ease);
@@ -79,10 +79,46 @@ body {
 .name.off { opacity: 0; transition: none; }
 
 /* settings button */
-.gearbtn { position: absolute; left: 1698px; top: 930px; width: 72px; height: 72px; border-radius: 50%; background: rgba(28,28,30,.72); display: grid; place-items: center; transition: transform .3s var(--spring), background .25s var(--ease); cursor: pointer; }
+.gearbtn { position: absolute; left: 1698px; top: 820px; width: 72px; height: 72px; border-radius: 50%; background: rgba(28,28,30,.72); display: grid; place-items: center; transition: transform .3s var(--spring), background .25s var(--ease); cursor: pointer; }
 .gearbtn svg { width: 36px; height: 36px; fill: rgba(255,255,255,.8); transition: fill .25s; }
 .gearbtn.focus { background: var(--text); transform: scale(1.1); }
 .gearbtn.focus svg { fill: var(--bg); }
+
+/* v2 lights: one power toggle per group under the app row, Apple Home-style tiles */
+.lights { position: absolute; left: 50%; top: 806px; display: flex; gap: 24px; transform: translateX(-50%); }  /* centered (owner) */
+.light { position: relative; width: 300px; height: 100px; border-radius: 28px; background: linear-gradient(180deg, rgba(255,255,255,.18), rgba(255,255,255,.06) 50%), rgba(255,255,255,.08); backdrop-filter: blur(24px) saturate(1.6); box-shadow: inset 1px 1px 0 rgba(255,255,255,.55), inset -1px -1px 0 rgba(255,255,255,.2); display: flex; align-items: center; gap: 20px; padding: 0 24px; box-sizing: border-box; transition: transform .3s var(--spring), background .25s var(--ease), box-shadow .3s var(--ease), color .25s; }
+.light .bulb { width: 56px; height: 56px; border-radius: 50%; background: #3a3a3c; display: grid; place-items: center; flex: none; transition: background .25s, box-shadow .25s; }
+.light .bulb svg { width: 30px; height: 30px; fill: rgba(255,255,255,.7); }
+.light .ln { font-size: 28px; font-weight: 600; line-height: 1.1; }
+.light .ls { font-size: 22px; color: var(--text2); margin-top: 4px; }
+.light.on { background: linear-gradient(180deg, rgba(255,255,255,.95), rgba(245,245,247,.75)); color: #0a0a0c; }
+.light.on .ls { color: #3a3a3c; }
+.light.on .bulb { background: var(--lc); box-shadow: 0 0 24px var(--lc); }
+.light.on .bulb svg { fill: rgba(0,0,0,.6); }
+.light.focus { transform: scale(1.08); box-shadow: 0 20px 40px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.9); z-index: 2; }
+.light.on.focus { box-shadow: 0 20px 40px rgba(0,0,0,.5), 0 0 36px var(--lc); }
+.light.press { transform: scale(1.0); transition: transform .1s ease-out; }
+
+/* v2 light detail: hold OK on a toggle. A sheet over the dimmed screen: brightness bar + whites + colors */
+.veil { position: absolute; inset: 0; background: rgba(0,0,0,.35); opacity: 0; transition: opacity .25s var(--ease); pointer-events: none; z-index: 6; }
+.veil.on { opacity: 1; }
+.sheet { position: absolute; left: 410px; top: 140px; width: 1100px; height: 800px; box-sizing: border-box; border-radius: 44px; background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,0) 45%), rgba(20,20,22,.55); backdrop-filter: blur(40px) saturate(1.8); box-shadow: 0 40px 100px rgba(0,0,0,.5), inset 1.5px 1.5px 0 rgba(255,255,255,.6), inset -1px -1px 0 rgba(255,255,255,.25); z-index: 7; transform: scale(.92); opacity: 0; transition: transform .3s var(--spring), opacity .2s var(--ease); pointer-events: none; }
+.sheet.on { transform: none; opacity: 1; }
+.sheet .st { position: absolute; left: 64px; top: 52px; font-size: 48px; font-weight: 700; }
+.sheet .ss { position: absolute; left: 64px; top: 116px; font-size: 26px; color: var(--text2); }
+.sheet .switch { position: absolute; right: 64px; top: 64px; transform: scale(1.5); transform-origin: 100% 0; }
+.slider { position: absolute; left: 64px; top: 196px; width: 260px; height: 540px; border-radius: 56px; background: rgba(255,255,255,.16); overflow: hidden; transition: box-shadow .2s, transform .3s var(--spring); }
+.slider .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--lc); transition: height .2s var(--ease), background .25s; }
+.slider .pct { position: absolute; left: 0; right: 0; bottom: 30px; text-align: center; font-size: 40px; font-weight: 700; color: #0a0a0c; }
+.slider.dim .pct { color: var(--text); }
+.slider .sun { position: absolute; left: 50%; top: 34px; width: 40px; height: 40px; margin-left: -20px; fill: rgba(255,255,255,.75); }
+.slider.focus { box-shadow: 0 0 0 5px var(--text); transform: scale(1.03); }
+.sheet .grp { position: absolute; left: 392px; font-size: 22px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); }
+.swatches { position: absolute; left: 392px; display: grid; grid-template-columns: repeat(4, 112px); gap: 36px 44px; }
+.sw { width: 112px; height: 112px; border-radius: 50%; position: relative; transition: transform .3s var(--spring), box-shadow .2s; }
+.sw.cur::after { content: ""; position: absolute; inset: 34px; border-radius: 50%; border: 6px solid rgba(0,0,0,.55); }
+.sw.focus { transform: scale(1.12); box-shadow: 0 0 0 5px #1c1c1e, 0 0 0 10px var(--text); }
+.sw-name { position: absolute; left: 392px; top: 744px; font-size: 26px; color: var(--text2); }
 
 /* item menu */
 .menu { position: absolute; width: 300px; border-radius: 18px; background: var(--menu); padding: 8px; box-sizing: border-box; box-shadow: 0 24px 60px rgba(0,0,0,.6); transform-origin: 50% 0; transform: scale(.9); opacity: 0; transition: transform .25s var(--spring), opacity .2s var(--ease); pointer-events: none; z-index: 5; }
@@ -148,6 +184,18 @@ button.on { color: var(--text); border-color: var(--text); }
         <div class="name off" id="name"></div>
         <div class="gearbtn" id="gear"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.3 7.3 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 0-.5.4l-.4 2.7a7.3 7.3 0 0 0-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5a.5.5 0 0 0 .6.2l2.5-1a7.3 7.3 0 0 0 1.7 1l.4 2.6a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.4l.4-2.7a7.3 7.3 0 0 0 1.7-1l2.5 1a.5.5 0 0 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg></div>
         <div class="menu" id="menu"><div>Move</div><div class="hide">Hide</div><div>Cancel</div></div>
+        <div class="lights" id="lights"></div>
+      </div>
+      <div class="veil" id="veil"></div>
+      <div class="sheet" id="sheet">
+        <div class="st" id="sheetTitle"></div><div class="ss" id="sheetSub"></div>
+        <div class="switch" id="sheetSwitch"></div>
+        <div class="slider" id="slider"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><g stroke="rgba(255,255,255,.75)" stroke-width="2" stroke-linecap="round"><line x1="12" y1="1.5" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22.5"/><line x1="1.5" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22.5" y2="12"/><line x1="4.6" y1="4.6" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.4" y2="19.4"/><line x1="4.6" y1="19.4" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.4" y2="4.6"/></g></svg><div class="fill" id="sliderFill"></div><div class="pct" id="sliderPct"></div></div>
+        <div class="grp" style="top:206px">Whites</div>
+        <div class="swatches" id="whites" style="top:250px"></div>
+        <div class="grp" style="top:410px">Colors</div>
+        <div class="swatches" id="colors" style="top:454px"></div>
+        <div class="sw-name" id="swName"></div>
       </div>
       <div class="screen off" id="settings">
         <div class="stitle">Settings</div>
@@ -166,7 +214,7 @@ button.on { color: var(--text); border-color: var(--text); }
     <div class="group"><span class="label">Weather</span><button data-w="sun" class="on">Sun</button><button data-w="cloud">Cloud</button><button data-w="rain">Rain</button><button data-w="snow">Snow</button><button data-w="storm">Storm</button></div>
     <div class="group"><span class="label">Demo</span><button id="d-photo">Next photo</button><button id="d-toast">Toast</button><button id="d-stats">Stats for nerds</button><button id="d-sound">Sound: off</button></div>
   </div>
-  <p class="note">Slate v1 draft. Click the screen, then ← → to move along the row, Enter to open, hold Enter (0.6 s) for Move / Hide / Cancel. ↓ goes to the settings button, ↑ comes back; Enter on it opens Slate-style settings (Esc returns). On the TV the tiles show each app's real banner art; here they are brand-colored stand-ins. Weather and stats are sample values.</p>
+  <p class="note">Slate v2: lights. Click the screen, then ← → to move along the row (it wraps), Enter to open, hold Enter (0.6 s) for Move / Hide / Cancel. ↓ goes to the bottom row: the Overhead and Lamp toggles and the settings button. Enter toggles a light; hold Enter for its detail sheet (↑ ↓ brightness, → whites and colors, Enter picks, Esc closes). On the TV the tiles show each app's real banner art; here they are brand-colored stand-ins. Weather and stats are sample values.</p>
 </div>
 
 <script>
@@ -176,12 +224,20 @@ button.on { color: var(--text); border-color: var(--text); }
     {n:"Netflix", c:"#E50914"}, {n:"YouTube", c:"#FF0000"}, {n:"Hulu", c:"#1CE783"},
     {n:"Prime Video", c:"#00A8E1"}, {n:"Disney+", c:"#2E6BFF"}, {n:"Max", c:"#3D34FF"},
     {n:"Peacock", c:"#FFC72C"}, {n:"Apple TV", c:"#F5F5F7"}, {n:"Play Store", c:"#9AA3AD"}];
-  var TILE_W = 336, TILE_H = 189, GAP = 36, ROW_X = 150, ROW_TOP = 610, RIGHT = 1770, FOCUS_S = 1.14;
+  var TILE_W = 336, TILE_H = 189, GAP = 36, ROW_X = 150, ROW_TOP = 500, RIGHT = 1770, FOCUS_S = 1.14;
+  // v2 lights: one toggle per group (on the TV: the owner's WiZ bulbs, by MAC; here sample state)
+  var WHITES = [{n:"Warm", k:2700, c:"#FFB46B"}, {n:"Soft", k:3500, c:"#FFD39B"}, {n:"Daylight", k:5000, c:"#FFF1DF"}, {n:"Cool", k:6500, c:"#E1ECFF"}];
+  var COLORS = [{n:"Red", c:"#FF3B30"}, {n:"Orange", c:"#FF9500"}, {n:"Yellow", c:"#FFCC00"}, {n:"Green", c:"#34C759"},
+                {n:"Cyan", c:"#32D7FF"}, {n:"Blue", c:"#0A84FF"}, {n:"Purple", c:"#AF52DE"}, {n:"Pink", c:"#FF2D92"}];
+  var SWATCHES = WHITES.concat(COLORS);
+  var LIGHTS = [{n:"Overhead", on:false, dim:80, sw:0}, {n:"Lamp", on:true, dim:60, sw:7}];
   var WEATHER = {sun:["68°","Sunny"], cloud:["61°","Cloudy"], rain:["54°","Rain"], snow:["29°","Snow"], storm:["58°","Thunderstorms"]};
 
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage'), frame = $('frame'), row = $('row'), nameEl = $('name'), gear = $('gear'), menu = $('menu');
   var sel = 0, onGear = false, scroll = 0, busy = false, moving = false, menuOn = false, menuSel = 0;
+  // onGear = focus is on the bottom row; low picks in it: 0 Overhead, 1 Lamp, 2 the settings button
+  var low = 0, sheetOn = false, sheetFocus = -1;   // sheetFocus: -1 the brightness bar, 0..11 a swatch
   var who = "Seeker", weather = "sun", statsOn = false, soundOn = false, page = 'home';
 
   function fit(){ stage.style.transform = 'scale(' + frame.clientWidth / 1920 + ')'; }
@@ -299,7 +355,8 @@ button.on { color: var(--text); border-color: var(--text); }
       t.classList.toggle('focus', f);
       if (f && sweep){ t.classList.remove('sweep'); void t.offsetWidth; t.classList.add('sweep'); }
     });
-    gear.classList.toggle('focus', onGear);
+    gear.classList.toggle('focus', onGear && low === 2);
+    paintLights();
     // name under the focused tile
     var cx = x(sel) - scroll + TILE_W/2;
     nameEl.className = 'name off'; void nameEl.offsetWidth;
@@ -307,6 +364,68 @@ button.on { color: var(--text); border-color: var(--text); }
     nameEl.style.left = cx + 'px';
     nameEl.style.top = (ROW_TOP + TILE_H/2 + TILE_H*FOCUS_S/2 + 56 - 30) + 'px';
     if (!onGear && !menuOn) nameEl.className = 'name';
+  }
+
+  // ---------- v2 lights: toggles + detail sheet ----------
+  var BULB = '<svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 20h6v1a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z"/></svg>';
+  var lightEls = LIGHTS.map(function(l){
+    var el = document.createElement('div'); el.className = 'light';
+    el.innerHTML = '<div class="bulb">' + BULB + '</div><div><div class="ln"></div><div class="ls"></div></div>';
+    $('lights').appendChild(el); return el;
+  });
+  function lightColor(l){ return SWATCHES[l.sw].c; }
+  function paintLights(){
+    LIGHTS.forEach(function(l, i){
+      var el = lightEls[i];
+      el.style.setProperty('--lc', lightColor(l));
+      el.classList.toggle('on', l.on);
+      el.classList.toggle('focus', onGear && low === i && !sheetOn);
+      el.querySelector('.ln').textContent = l.n;
+      el.querySelector('.ls').textContent = l.on ? 'On · ' + l.dim + '%' : 'Off';
+    });
+  }
+  function toggleLight(i){
+    var l = LIGHTS[i]; l.on = !l.on; sfx.sw();
+    var el = lightEls[i]; el.classList.add('press'); setTimeout(function(){ el.classList.remove('press'); }, 100);
+    paintLights(); if (sheetOn) paintSheet();
+  }
+  // swatch circles, built once
+  function swatchEls(box, list, offset){
+    return list.map(function(s, j){ var d = document.createElement('div'); d.className = 'sw'; d.style.background = s.c; $(box).appendChild(d); d.dataset.i = offset + j; return d; });
+  }
+  var swEls = swatchEls('whites', WHITES, 0).concat(swatchEls('colors', COLORS, WHITES.length));
+  function openSheet(i){ sheetOn = true; sheetFocus = -1; low = i; sfx.menu(); paintSheet(); $('veil').className = 'veil on'; $('sheet').className = 'sheet on'; paintLights(); }
+  function closeSheet(){ sheetOn = false; $('veil').className = 'veil'; $('sheet').className = 'sheet'; paintLights(); }
+  function paintSheet(){
+    var l = LIGHTS[low], col = lightColor(l);
+    $('sheetTitle').textContent = l.n;
+    $('sheetSub').textContent = l.on ? 'On · ' + l.dim + '% · ' + SWATCHES[l.sw].n : 'Off';
+    $('sheetSwitch').className = 'switch' + (l.on ? ' on' : '');
+    var s = $('slider'); s.style.setProperty('--lc', col);
+    s.classList.toggle('focus', sheetFocus === -1);
+    s.classList.toggle('dim', !l.on || l.dim < 18);
+    $('sliderFill').style.height = (l.on ? l.dim : 0) + '%';
+    $('sliderPct').textContent = l.on ? l.dim + '%' : 'Off';
+    swEls.forEach(function(d, j){ d.classList.toggle('focus', j === sheetFocus); d.classList.toggle('cur', j === l.sw); });
+    $('swName').textContent = sheetFocus >= 0 ? SWATCHES[sheetFocus].n + (sheetFocus < 4 ? ' white' : '') : '↑ ↓ brightness · OK on / off · → colors';
+  }
+  function sheetKey(k){
+    var l = LIGHTS[low];
+    if (k === 'Escape' || k === 'Backspace'){ closeSheet(); return; }
+    if (sheetFocus === -1){
+      if (k === 'ArrowUp'){ if (!l.on){ l.on = true; } else l.dim = Math.min(100, l.dim + 10); sfx.move(); }
+      else if (k === 'ArrowDown' && l.on){ l.dim = Math.max(10, l.dim - 10); sfx.move(); }
+      else if (k === 'ArrowRight'){ sheetFocus = 0; sfx.move(); }
+      else if (k === 'Enter' || k === ' '){ toggleLight(low); return; }
+    } else {
+      var r = sheetFocus < 4 ? 0 : sheetFocus < 8 ? 1 : 2, c = sheetFocus % 4;
+      if (k === 'ArrowRight' && c < 3){ sheetFocus++; sfx.move(); }
+      else if (k === 'ArrowLeft'){ if (c > 0) sheetFocus--; else sheetFocus = -1; sfx.move(); }
+      else if (k === 'ArrowDown' && r < 2){ sheetFocus += 4; sfx.move(); }
+      else if (k === 'ArrowUp' && r > 0){ sheetFocus -= 4; sfx.move(); }
+      else if (k === 'Enter' || k === ' '){ l.sw = sheetFocus; l.on = true; sfx.ok(); }
+    }
+    paintSheet(); paintLights();
   }
 
   // ---------- item menu ----------
@@ -414,21 +533,37 @@ button.on { color: var(--text); border-color: var(--text); }
       else if (k === 'Enter' || k === ' ' || k === 'Escape' || k === 'Backspace'){ held = true; endMove(); }
       return;
     }
-    if (k === 'ArrowRight' && !onGear && sel < APPS.length - 1){ sel++; sfx.move(); layout(true); }
-    else if (k === 'ArrowLeft' && !onGear && sel > 0){ sel--; sfx.move(); layout(true); }
-    else if (k === 'ArrowDown' && !onGear){ onGear = true; sfx.move(); layout(false); }
-    else if (k === 'ArrowUp' && onGear){ onGear = false; sfx.move(); layout(true); }
+    if (sheetOn){ if (k === 'Enter' || k === ' ') held = true; sheetKey(k); return; }
+    if (onGear){   // the bottom row: Overhead, Lamp, settings
+      if (k === 'ArrowRight' && low < 2){ low++; sfx.move(); layout(false); }
+      else if (k === 'ArrowLeft' && low > 0){ low--; sfx.move(); layout(false); }
+      else if (k === 'ArrowUp'){ onGear = false; sfx.move(); layout(true); }
+      else if (k === 'Enter' || k === ' '){
+        held = false;
+        if (low === 2){ held = true; go(); return; }
+        holdTimer = setTimeout(function(){ held = true; openSheet(low); }, 600);   // hold = detail sheet
+      }
+      return;
+    }
+    // the app row wraps (v1 Kotlin already does this)
+    if (k === 'ArrowRight'){ sel = (sel + 1) % APPS.length; sfx.move(); layout(true); }
+    else if (k === 'ArrowLeft'){ sel = (sel - 1 + APPS.length) % APPS.length; sfx.move(); layout(true); }
+    else if (k === 'ArrowDown'){ onGear = true; low = 0; sfx.move(); layout(false); }
     else if (k === 'Enter' || k === ' '){
       held = false;
-      if (onGear){ held = true; go(); return; }
       holdTimer = setTimeout(function(){ held = true; openMenu(); }, 600);
     }
   });
   stage.addEventListener('keyup', function(e){
-    if (e.key === 'Enter' || e.key === ' '){ clearTimeout(holdTimer); if (!held && page === 'home' && !menuOn && !moving) go(); held = false; }
+    if (e.key === 'Enter' || e.key === ' '){
+      clearTimeout(holdTimer);
+      if (!held && page === 'home' && !menuOn && !moving && !sheetOn){ if (onGear) toggleLight(low); else go(); }
+      held = false;
+    }
   });
   stage.addEventListener('click', function(){ stage.focus(); });
-  gear.addEventListener('click', function(){ if (busy || moving || menuOn) return; onGear = true; layout(false); go(); });
+  gear.addEventListener('click', function(){ if (busy || moving || menuOn) return; onGear = true; low = 2; layout(false); go(); });
+  window.__slate = { key: function(k, up){ stage.dispatchEvent(new KeyboardEvent(up ? 'keyup' : 'keydown', {key: k, bubbles: true})); } };
 
   // ---------- controls ----------
   function radio(sel, attr, fn){ Array.prototype.forEach.call(document.querySelectorAll(sel), function(b){ b.addEventListener('click', function(){ Array.prototype.forEach.call(document.querySelectorAll(sel), function(x){ x.className = ''; }); b.className = 'on'; fn(b.getAttribute(attr)); }); }); }

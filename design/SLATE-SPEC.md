@@ -1,6 +1,6 @@
 # Seeker Slate: a clean HOME MODE (idea 2026-10-26)
 
-Status: DRAFT, mockup v1. Another value of HOME MODE: WHEEL / FLAP / INVADERS / HUNT / PONG / SLATE. Playable mockup: `design/seeker-slate-mockup-v1.html` (arrows = dpad, Enter = OK, hold Enter = item menu, Esc = BACK). Port the layout constants, colors, timings and sound recipes 1:1 from its CSS and JavaScript.
+Status: v1 shipped; v2 (lights) DRAFT, mockup `design/seeker-slate-mockup-v2.html`. Another value of HOME MODE: WHEEL / FLAP / INVADERS / HUNT / PONG / SLATE. Playable mockup: `design/seeker-slate-mockup-v2.html` (arrows = dpad, Enter = OK, hold Enter = item menu, Esc = BACK). Port the layout constants, colors, timings and sound recipes 1:1 from its CSS and JavaScript.
 
 ## Idea
 The opposite of the dot matrix: an Apple-like home screen. A rotating nature/city photo, an iOS-lock-screen clock, real app artwork in rounded tiles, one moving thing at a time. No grid, no glow dots, no pixel font, no games, no greeting. Same data as the wheel (apps, clock, weather, stats, toasts, settings), new look.
@@ -92,3 +92,39 @@ iOS-style banner, top center: 760 wide, radius 28, #2C2C2E at 96%.
 - Canvas at 1920x1080 like the others, but no fixed 60 Hz loop: draw only while something animates (focus spring, sheen, wiggle, takeover, photo crossfade), so a still idle screen costs nothing. The clock ticks once a minute, the stats every 2 s.
 - Cache each tile's rounded, scaled banner bitmap once (refresh with the app list), and decode only the current and next photo (RGB_565 is enough), never the whole set.
 - Inter: the variable TTF (weight + optical size, ~860 KB) in `assets/fonts`, with its OFL licence next to it (Inter.kt).
+
+## v2: lights (owner, 2026-11-27)
+The owner's WiZ bulbs, controlled from SLATE over the local network: two groups, **Overhead** (2 bulbs) and **Lamp** (1).
+
+### Layout changes
+- The app row moves up: top y=500 (was 610). The name under the focused tile follows.
+- A **lights row**, centered under the app row: one 300x100 toggle per group, radius 28, 24 apart, top y=806.
+- The settings button moves onto the lights row's center line (y=856), still at the right edge (x=1734).
+
+### Liquid glass (owner: "more of the liquid glass look, especially in the popup")
+Toggles and the detail sheet are glass panes:
+- The photo behind them, blurred: the photo is shrunk to 240x135, given three box-blur passes, and stretched back to full screen under the pane's clip. The scrim is drawn over it too, so the glass matches what it sits on.
+- A tint, a white sheen fading out over the top half (18% → 0), and a specular rim: 1.5-2.5 px, bright top-left (70%), faint along the middle, 40% bottom-right.
+- Toggle off: white 10% tint (clear glass). On: white 78% (milky), with dark text and the bulb icon in the light's color with a glow.
+- Focused toggle: scale 1.08 with the spring, a drop shadow (off) or a glow in its color (on), and a brighter rim.
+
+### Remote
+- DOWN from the app row lands on the first toggle. LEFT/RIGHT move along the toggles and the settings button. UP goes back to the row.
+- OK toggles the group on or off (on key up). **Hold OK 600 ms**: the group's detail sheet.
+- **Sheet:** smoked glass (dark 55% tint), 1100x800 at (410, 140), radius 44, over a 35% black veil. It scales in from 92% with the spring.
+  - Title (group name, 48 px bold) and a status line ("On · 60% · Green"). An iOS switch top right shows on or off.
+  - A brightness bar on the left (260x540, radius 56): its empty part is a lighter glass pane, its fill is the light's color. ▲ ▼ change brightness 10 at a time (10..100%); ▲ on an off light turns it on. OK on the bar toggles power.
+  - Right of the bar: WHITES (warm 2700 K, soft 3500 K, daylight 5000 K, cool 6500 K) and COLORS (red, orange, yellow, green, cyan, blue, purple, pink), 112-px circles in a 4x3 grid. Arrows move between them; LEFT from the first column goes back to the bar. OK applies the color (turning the light on). The current one has a ring inside it.
+  - Changes go out live: brightness is sent once a held key settles (150 ms). BACK closes the sheet.
+
+### The bulbs (Wiz.kt)
+- WiZ local UDP JSON on port 38899: `getPilot` to read, `setPilot` with `state` / `dimming` / `temp` / `r,g,b` to change.
+- **Only the owner's bulbs.** Groups are set by MAC over adb, never in the repo:
+  ```
+  adb shell am broadcast -a com.seeker.tv.SET --es lights "Overhead=<mac>,<mac>;Lamp=<mac>"
+  ```
+- Other WiZ bulbs on the same network (the owner's sister has some) are never stored or sent anything:
+  - Discovery only asks "who are you?" and keeps the answers whose MAC is in a group.
+  - Every command goes to one bulb's address, and that address is re-checked against the bulb's MAC first (if not checked in the last 30 s).
+  - There's no broadcast "all lights" command.
+- State is read when SLATE comes on screen and every 15 s while it's shown, so changes made in the WiZ app show up. A group is on if any of its bulbs is on.

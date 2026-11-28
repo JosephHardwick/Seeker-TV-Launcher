@@ -50,6 +50,8 @@ class MainActivity : Activity(), SeekerView.Host, SettingsView.Host, GameHost {
     /** HOME MODE SLATE's screen, built the first time it's shown. */
     private var slate: SlateView? = null
     private var backdrop: Backdrop? = null
+    /** SLATE v2 lights: the owner's WiZ groups (set over adb by MAC). */
+    private var wiz: Wiz? = null
     /** HOME MODE POCKET's screen, built the first time it's shown. */
     private var pocket: PocketView? = null
     /** Settings > PERFORMANCE. */
@@ -110,6 +112,7 @@ class MainActivity : Activity(), SeekerView.Host, SettingsView.Host, GameHost {
             return@OnSharedPreferenceChangeListener
         }
         if (key == "weather_rev") { main.post { refetchWeather() }; return@OnSharedPreferenceChangeListener }
+        if (key == "lights_rev") { main.post { wiz?.reload(); slate?.lightsChanged() }; return@OnSharedPreferenceChangeListener }
         if (key != "home_mode") return@OnSharedPreferenceChangeListener
         main.post {
             val s = settings
@@ -421,7 +424,8 @@ class MainActivity : Activity(), SeekerView.Host, SettingsView.Host, GameHost {
     /** SLATE's screen, fed the same apps, weather and stats as the wheel. */
     private fun buildSlate(): SlateView {
         val b = backdrop ?: Backdrop(this).also { backdrop = it }
-        val s = SlateView(this, this, b) { weatherPlace() }
+        val w = wiz ?: Wiz(this).also { wiz = it }
+        val s = SlateView(this, this, b, { weatherPlace() }, w)
         slate = s
         s.showApps(Apps.wheel(allApps, prefs))
         weather?.let { s.setWeather(it.cached()) }
