@@ -39,6 +39,7 @@ class SlateView(
     private val host: SeekerView.Host,
     private val backdrop: Backdrop,
     private val placeName: () -> String,
+    private val wiz: Wiz,
 ) : View(ctx), HomeScreen {
 
     private companion object {
@@ -56,7 +57,7 @@ class SlateView(
         const val GAP = 36f
         const val SLOT = TILE_W + GAP
         const val ROW_X = 150f
-        const val ROW_TOP = 610f
+        const val ROW_TOP = 500f                   // v2: up from 610 to make room for the lights row
         const val ROW_CY = ROW_TOP + TILE_H / 2
         const val RIGHT = 1770f
         const val FOCUS_S = 1.14f
@@ -64,8 +65,16 @@ class SlateView(
         const val DIM = 0.18f                      // unfocused tiles: brightness 82%
         // settings button
         const val GEAR_CX = 1734f
-        const val GEAR_CY = 966f
+        const val GEAR_CY = 856f                   // v2: on the lights row's center line
         const val GEAR_R = 36f
+        // v2 lights: a power toggle per group under the row (mockup v2 .light), detail sheet on hold
+        const val LIGHT_TOP = 806f
+        const val LIGHT_W = 300f
+        const val LIGHT_H = 100f
+        const val LIGHT_GAP = 24f
+        const val LIGHT_R = 28f
+        const val SHEET_X = 410f; const val SHEET_Y = 140f; const val SHEET_W = 1100f; const val SHEET_H = 800f
+        const val LIGHTS_REFRESH_MS = 15_000L
         // item menu
         const val MENU_W = 300f
         const val MENU_ROW = 64f
@@ -117,6 +126,32 @@ class SlateView(
     private var moving = false
     private var weather = Weather.Now("cloud", "--°", 0)
     private val longPress = Runnable { if (centerDown) { centerDown = false; openMenu() } }
+
+    // v2 lights. onGear = focus is on the bottom row; low picks in it: the light toggles, then the settings button
+    private var lights: List<Wiz.Group> = wiz.groups
+    private var low = 0
+    private var lightDown = false
+    private val lightLongPress = Runnable { if (lightDown) { lightDown = false; openSheet(low) } }
+    private var lowT = FloatArray(0)                  // per toggle: 0 idle .. 1 focused, springs
+    private var lowFrom = FloatArray(0)
+    private val lowAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+        interpolator = null
+        addUpdateListener { a ->
+            val f = spring.getInterpolation(a.animatedFraction)
+            for (i in lowT.indices) lowT[i] = lerp(lowFrom[i], if (onGear && i == low) 1f else 0f, f)
+            invalidate()
+        }
+    }
+    private var sheetOn = false
+    private var sheetFocus = -1                        // -1 the brightness bar, 0..11 a swatch
+    private var sheetT = 0f
+    private var sheetAnim: ValueAnimator? = null
+    private val sendDim = Runnable { lights.getOrNull(low)?.let { wiz.setDim(low, it.dim) } }
+    private val lightsTick = object : Runnable {
+        override fun run() { readLights(); if (live) postDelayed(this, LIGHTS_REFRESH_MS) }
+    }
+    private val gearIndex get() = lights.size
+    private fun gearOn() = onGear && low == gearIndex
 
     private val tz = TimeZone.getDefault()
     private val timeFmt = SimpleDateFormat("h:mm", Locale.US).apply { timeZone = tz }
@@ -285,6 +320,9 @@ class SlateView(
     override fun resetModes() {
         if (menuOpen) closeMenu(animate = false)
         if (moving) setMoving(false)
+        if (sheetOn) closeSheet(animate = false)
+        lightDown = false
+        removeCallbacks(lightLongPress)
     }
 
     override val isLaunching get() = busy
@@ -317,8 +355,9 @@ class SlateView(
         if (x - scrollTo + TILE_W > RIGHT) scrollTo = x + TILE_W - RIGHT
         if (x - scrollTo < ROW_X) scrollTo = x - ROW_X
         Toaster.brand = apps.getOrNull(sel)?.color ?: TEXT
+        focusLights(animate)
         if (!animate) {
-            focusTo.copyInto(focus); slide.fill(0f); gear = if (onGear) 1f else 0f; scroll = scrollTo
+            focusTo.copyInto(focus); slide.fill(0f); gear = if (gearOn()) 1f else 0f; scroll = scrollTo
             nameAlpha = 1f
             invalidate()
             return
@@ -341,7 +380,7 @@ class SlateView(
             focus[i] = lerp(focusFrom[i], focusTo[i], f)
             slide[i] = slideFrom[i] * (1 - e)
         }
-        gear = lerp(gearFrom, if (onGear) 1f else 0f, f)
+        gear = lerp(gearFrom, if (gearOn()) 1f else 0f, f)
         scroll = lerp(scrollFrom, scrollTo, e)
         invalidate()
     }
@@ -360,9 +399,11 @@ class SlateView(
 
         if (e.action == KeyEvent.ACTION_UP) {
             if (isCenter && centerDown) { centerDown = false; removeCallbacks(longPress); go() }
+            if (isCenter && lightDown) { lightDown = false; removeCallbacks(lightLongPress); toggleLight(low) }
             return true
         }
         if (e.action != KeyEvent.ACTION_DOWN) return true
+        if (sheetOn) { if (e.repeatCount == 0 || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) sheetKey(code, isCenter); return true }
         // holding LEFT / RIGHT runs along the row; everything else acts once
         val sideways = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
         if (e.repeatCount > 0 && !(sideways && !menuOpen && !onGear)) return true
@@ -386,6 +427,21 @@ class SlateView(
             }
             return true
         }
+        if (onGear) {   // the bottom row: the light toggles, then the settings button
+            when (code) {
+                KeyEvent.KEYCODE_DPAD_RIGHT -> if (low < gearIndex) { low++; moveFocus(sweep = false) }
+                KeyEvent.KEYCODE_DPAD_LEFT -> if (low > 0) { low--; moveFocus(sweep = false) }
+                KeyEvent.KEYCODE_DPAD_UP -> { onGear = false; moveFocus(sweep = true) }
+                KeyEvent.KEYCODE_DPAD_DOWN -> Unit
+                KeyEvent.KEYCODE_BACK -> host.back()
+                else -> if (gearOn()) { Sfx.play(Sfx.Id.SLATE_OK); host.openSettings() } else {
+                    // toggle on key up; held 600 ms = the light's detail sheet
+                    lightDown = true
+                    postDelayed(lightLongPress, LONG_PRESS_MS)
+                }
+            }
+            return true
+        }
         when (code) {
             // the row wraps: past the last app is the first, and back. Holding the key stops at the ends
             // (only a fresh press wraps), so a held RIGHT doesn't spin round forever.
@@ -397,10 +453,10 @@ class SlateView(
                 if (sel > 0) { sel--; moveFocus(sweep = true) }
                 else if (e.repeatCount == 0) { sel = apps.size - 1; moveFocus(sweep = true) }
             }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (!onGear) { onGear = true; moveFocus(sweep = false) }
-            KeyEvent.KEYCODE_DPAD_UP -> if (onGear) { onGear = false; moveFocus(sweep = true) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { onGear = true; low = 0; moveFocus(sweep = false) }
+            KeyEvent.KEYCODE_DPAD_UP -> Unit
             KeyEvent.KEYCODE_BACK -> host.back()
-            else -> if (onGear) { Sfx.play(Sfx.Id.SLATE_OK); host.openSettings() } else if (apps.isNotEmpty()) {
+            else -> if (apps.isNotEmpty()) {
                 // launch on key up; held 600 ms = item menu
                 centerDown = true
                 postDelayed(longPress, LONG_PRESS_MS)
@@ -410,6 +466,95 @@ class SlateView(
     }
 
     private fun moveFocus(sweep: Boolean) { Sfx.play(Sfx.Id.SLATE_TICK); layout(animate = true, sweep = sweep) }
+
+    // ---------- v2 lights ----------
+    /** Groups changed (the SET broadcast): rebuild the toggles. */
+    fun lightsChanged() {
+        lights = wiz.groups
+        if (low > gearIndex) low = gearIndex
+        layout(animate = false, sweep = false)
+        readLights()
+    }
+
+    private fun readLights() { if (lights.isNotEmpty()) wiz.refresh { g -> if (!sheetOn || g.size != lights.size) lights = g else lights = mergeKeepSheet(g); invalidate() } }
+
+    /** While the sheet is open, keep the sheet's own (just-set) group as it is; take the others as read. */
+    private fun mergeKeepSheet(read: List<Wiz.Group>) = read.mapIndexed { i, g -> if (i == low) lights[i] else g }
+
+    private fun focusLights(animate: Boolean) {
+        if (lowT.size != lights.size) { lowT = FloatArray(lights.size); lowFrom = FloatArray(lights.size) }
+        if (!animate) { for (i in lowT.indices) lowT[i] = if (onGear && i == low) 1f else 0f; return }
+        lowT.copyInto(lowFrom)
+        lowAnim.cancel()
+        lowAnim.duration = ms(300)
+        lowAnim.start()
+    }
+
+    private fun setGroup(i: Int, g: Wiz.Group) { lights = lights.toMutableList().also { it[i] = g }; invalidate() }
+
+    private fun toggleLight(i: Int) {
+        val g = lights.getOrNull(i) ?: return
+        Sfx.play(Sfx.Id.SLATE_TICK)
+        setGroup(i, g.copy(on = !g.on))                 // show it now; the bulbs follow in a moment
+        wiz.setOn(i, !g.on) { readLights() }
+    }
+
+    private fun openSheet(i: Int) {
+        if (lights.getOrNull(i) == null) return
+        sheetOn = true
+        sheetFocus = -1
+        Sfx.play(Sfx.Id.SLATE_MENU)
+        fadeSheet(1f)
+    }
+
+    private fun closeSheet(animate: Boolean = true) {
+        sheetOn = false
+        removeCallbacks(sendDim)
+        if (animate) fadeSheet(0f) else { sheetAnim?.cancel(); sheetT = 0f; invalidate() }
+    }
+
+    private fun fadeSheet(to: Float) {
+        sheetAnim?.cancel()
+        sheetAnim = ValueAnimator.ofFloat(sheetT, to).apply {
+            duration = ms(250)
+            interpolator = null
+            addUpdateListener { sheetT = it.animatedValue as Float; invalidate() }
+            start()
+        }
+    }
+
+    /** The sheet (mockup sheetKey): the brightness bar, then a 4 x 3 grid of whites and colors. */
+    private fun sheetKey(code: Int, isCenter: Boolean) {
+        val g = lights.getOrNull(low) ?: run { closeSheet(); return }
+        if (code == KeyEvent.KEYCODE_BACK) { closeSheet(); return }
+        if (sheetFocus == -1) {
+            when {
+                code == KeyEvent.KEYCODE_DPAD_UP -> {
+                    val ng = if (!g.on) g.copy(on = true) else g.copy(dim = min(100, g.dim + 10))
+                    setGroup(low, ng); Sfx.play(Sfx.Id.SLATE_TICK)
+                    if (!g.on) wiz.setOn(low, true) else { removeCallbacks(sendDim); postDelayed(sendDim, 150) }
+                }
+                code == KeyEvent.KEYCODE_DPAD_DOWN && g.on -> {
+                    setGroup(low, g.copy(dim = max(10, g.dim - 10))); Sfx.play(Sfx.Id.SLATE_TICK)
+                    removeCallbacks(sendDim); postDelayed(sendDim, 150)   // a held key sends once it settles
+                }
+                code == KeyEvent.KEYCODE_DPAD_RIGHT -> { sheetFocus = 0; Sfx.play(Sfx.Id.SLATE_TICK) }
+                isCenter -> toggleLight(low)
+            }
+        } else {
+            val r = sheetFocus / 4; val c = sheetFocus % 4
+            when {
+                code == KeyEvent.KEYCODE_DPAD_RIGHT && c < 3 -> sheetFocus++
+                code == KeyEvent.KEYCODE_DPAD_LEFT -> if (c > 0) sheetFocus-- else sheetFocus = -1
+                code == KeyEvent.KEYCODE_DPAD_DOWN && r < 2 -> sheetFocus += 4
+                code == KeyEvent.KEYCODE_DPAD_UP && r > 0 -> sheetFocus -= 4
+                isCenter -> { setGroup(low, g.copy(on = true, swatch = sheetFocus)); Sfx.play(Sfx.Id.SLATE_OK); wiz.setSwatch(low, sheetFocus); return }
+                else -> return
+            }
+            Sfx.play(Sfx.Id.SLATE_TICK)
+        }
+        invalidate()
+    }
 
     // ---------- item menu, move, hide ----------
     private fun openMenu() {
@@ -542,7 +687,11 @@ class SlateView(
         if (on == live) return
         live = on
         removeCallbacks(rotate)
-        if (on) { if (photo == null) nextPhoto() else postDelayed(rotate, PHOTO_MS) }
+        removeCallbacks(lightsTick)
+        if (on) {
+            if (photo == null) nextPhoto() else postDelayed(rotate, PHOTO_MS)
+            post(lightsTick)   // the lights may have changed in the WiZ app while we were away
+        }
     }
 
     private fun nextPhoto() {
@@ -552,6 +701,7 @@ class SlateView(
             if (bmp != null) {
                 prevPhoto = photo
                 photo = bmp
+                glassBmp = makeGlass(bmp)
                 credit = p.caption
                 photoAnim.cancel()
                 photoT = 0f
@@ -570,8 +720,10 @@ class SlateView(
         drawTop(canvas)
         drawStats(canvas)
         drawRow(canvas)
+        drawLights(canvas)
         drawGear(canvas)
         drawMenu(canvas)
+        drawSheet(canvas)
         drawLaunch(canvas)
         canvas.restore()
         if (!firstFrameSent) { firstFrameSent = true; post { host.firstFrame() } }
@@ -788,6 +940,220 @@ class SlateView(
     }
 
     private fun shade(c: Int, k: Float) = Color.rgb((Color.red(c) * k).toInt(), (Color.green(c) * k).toInt(), (Color.blue(c) * k).toInt())
+
+    // ---------- v2 lights: toggles + sheet (mockup v2 .light / .sheet) ----------
+    private val lightName = text(600, 28f)
+    private val lightSub = text(400, 22f)
+    private val sheetTitle = text(700, 48f).apply { color = TEXT }
+    private val sheetSub = text(400, 26f).apply { color = 0xFF8E8E93.toInt() }
+    private val sheetGroup = text(600, 22f, display = false).apply { color = 0xFF8E8E93.toInt(); letterSpacing = 0.06f }
+    private val sheetPct = text(700, 40f).apply { textAlign = Paint.Align.CENTER }
+    private val bulbPath = Path().apply {
+        addCircle(12f, 9f, 7f, Path.Direction.CW)
+        op(Path().apply { addRoundRect(RectF(8f, 12f, 16f, 18f), 1f, 1f, Path.Direction.CW) }, Path.Op.UNION)
+        addRoundRect(RectF(9f, 19.5f, 15f, 22f), 1f, 1f, Path.Direction.CW)
+    }
+
+    // ---------- liquid glass: the photo behind, blurred, under a tint, with a sheen and a bright rim ----------
+    /** The current photo shrunk to 240x135 and box-blurred; drawn stretched to full screen, it reads as frosted glass. */
+    private var glassBmp: Bitmap? = null
+    private val glassRect = RectF()
+    private val screenRect = RectF(0f, 0f, W, H)
+
+    private fun makeGlass(src: Bitmap): Bitmap {
+        val bw = src.width; val bh = src.height
+        val crop = if (bw * 9 > bh * 16) Rect((bw - bh * 16 / 9) / 2, 0, (bw + bh * 16 / 9) / 2, bh) else Rect(0, (bh - bw * 9 / 16) / 2, bw, (bh + bw * 9 / 16) / 2)
+        val w = 240; val h = 135
+        val small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(small).drawBitmap(src, crop, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        repeat(3) { boxBlur(px, w, h, 3) }   // three box passes ~ a gaussian
+        small.setPixels(px, 0, w, 0, 0, w, h)
+        return small
+    }
+
+    /** One horizontal and one vertical box-blur pass of [radius], in place. */
+    private fun boxBlur(px: IntArray, w: Int, h: Int, radius: Int) {
+        val tmp = IntArray(px.size)
+        for (pass in 0 until 2) {
+            val (outer, inner) = if (pass == 0) h to w else w to h
+            for (o in 0 until outer) {
+                for (i in 0 until inner) {
+                    var r = 0; var g = 0; var b = 0; var n = 0
+                    for (k in -radius..radius) {
+                        val j = (i + k).coerceIn(0, inner - 1)
+                        val p = if (pass == 0) px[o * w + j] else px[j * w + o]
+                        r += (p shr 16) and 255; g += (p shr 8) and 255; b += p and 255; n++
+                    }
+                    val idx = if (pass == 0) o * w + i else i * w + o
+                    tmp[idx] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+                }
+            }
+            tmp.copyInto(px)
+        }
+    }
+
+    /** Fills [rect] with liquid glass: blurred photo (+ the scrim it sits under), [tint], a top sheen, a specular rim. */
+    private fun glass(c: Canvas, rect: RectF, rad: Float, tint: Int, rimBoost: Float = 0f) {
+        c.save()
+        clip.reset(); clip.addRoundRect(rect, rad, rad, Path.Direction.CW)
+        c.clipPath(clip)
+        val g = glassBmp
+        if (g != null) { c.drawBitmap(g, null, screenRect, bitmapPaint); c.drawRect(screenRect, scrim) }
+        else { fill.color = 0xFF1C1C1E.toInt(); c.drawRect(rect, fill) }
+        fill.color = tint
+        c.drawRect(rect, fill)
+        fill.shader = LinearGradient(0f, rect.top, 0f, rect.top + rect.height() * .5f, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        c.drawRect(rect, fill)
+        fill.shader = null
+        c.restore()
+        // the rim catches light top-left and, fainter, bottom-right
+        val k = .6f + .4f * min(1f, rimBoost)
+        stroke.strokeWidth = 1.5f + rimBoost
+        stroke.shader = LinearGradient(
+            rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(alpha(Color.WHITE, .7f * k), alpha(Color.WHITE, .08f), alpha(Color.WHITE, .08f), alpha(Color.WHITE, .4f * k)),
+            floatArrayOf(0f, .35f, .65f, 1f), Shader.TileMode.CLAMP,
+        )
+        c.drawRoundRect(rect.left + .75f, rect.top + .75f, rect.right - .75f, rect.bottom - .75f, rad, rad, stroke)
+        stroke.shader = null
+    }
+
+    private fun lightColor(g: Wiz.Group) = Wiz.SWATCHES.getOrNull(g.swatch)?.color ?: 0xFFFFD39B.toInt()
+
+    private fun bulb(c: Canvas, cx: Float, cy: Float, size: Float, col: Int) {
+        c.save()
+        c.translate(cx - size / 2, cy - size / 2)
+        c.scale(size / 24f, size / 24f)
+        fill.color = col
+        c.drawPath(bulbPath, fill)
+        c.restore()
+    }
+
+    private fun drawLights(c: Canvas) {
+        for ((i, g) in lights.withIndex()) {
+            val t = lowT.getOrElse(i) { 0f }
+            // the toggles sit centered under the row (owner, 2026-11-27)
+            val x0 = (W - (lights.size * LIGHT_W + (lights.size - 1) * LIGHT_GAP)) / 2 + i * (LIGHT_W + LIGHT_GAP)
+            val cx = x0 + LIGHT_W / 2
+            val cy = LIGHT_TOP + LIGHT_H / 2
+            val col = lightColor(g)
+            c.save()
+            val s = 1 + 0.08f * t
+            c.scale(s, s, cx, cy)
+            r.set(x0, LIGHT_TOP, x0 + LIGHT_W, LIGHT_TOP + LIGHT_H)
+            if (t > 0.01f) {   // lifted: a soft drop shadow, or a glow in the light's color when it's on
+                shadow.color = Color.BLACK
+                if (g.on) shadow.setShadowLayer(36f, 0f, 0f, alpha(col, .7f * min(1f, t)))
+                else shadow.setShadowLayer(20f, 0f, 20f, alpha(Color.BLACK, .5f * min(1f, t)))
+                c.drawRoundRect(r, LIGHT_R, LIGHT_R, shadow)
+                shadow.clearShadowLayer()
+            }
+            // liquid glass: clear and bright when off, milky white when on
+            glassRect.set(r)
+            glass(c, glassRect, LIGHT_R, if (g.on) 0xC7F5F5F7.toInt() else 0x1AFFFFFF, rimBoost = t)
+            val bx = x0 + 52f
+            if (g.on) {
+                shadow.color = col
+                shadow.setShadowLayer(14f, 0f, 0f, col)
+                c.drawCircle(bx, cy, 28f, shadow)
+                shadow.clearShadowLayer()
+                bulb(c, bx, cy, 30f, alpha(Color.BLACK, .6f))
+            } else {
+                fill.color = 0xFF3A3A3C.toInt()
+                c.drawCircle(bx, cy, 28f, fill)
+                bulb(c, bx, cy, 30f, alpha(Color.WHITE, .7f))
+            }
+            lightName.color = if (g.on) BASE else TEXT
+            c.drawText(g.name, x0 + 100f, cy - 4f, lightName)
+            lightSub.color = if (g.on) 0xFF3A3A3C.toInt() else 0xFF8E8E93.toInt()
+            c.drawText(if (g.on) "On · ${g.dim}%" else "Off", x0 + 100f, cy + 28f, lightSub)
+            c.restore()
+        }
+    }
+
+    /** Hold OK on a toggle: brightness bar on the left, whites and colors on the right (mockup v2 .sheet). */
+    private fun drawSheet(c: Canvas) {
+        if (sheetT <= 0f) return
+        val g = lights.getOrNull(low) ?: return
+        val col = lightColor(g)
+        fill.color = alpha(Color.BLACK, .35f * sheetT)
+        c.drawRect(0f, 0f, W, H, fill)
+        val layer = if (sheetT < 1f) c.saveLayerAlpha(0f, 0f, W, H, (255 * sheetT).toInt()) else c.save()
+        val s = .92f + .08f * spring.getInterpolation(sheetT)
+        c.scale(s, s, SHEET_X + SHEET_W / 2, SHEET_Y + SHEET_H / 2)
+        r.set(SHEET_X, SHEET_Y, SHEET_X + SHEET_W, SHEET_Y + SHEET_H)
+        shadow.color = Color.BLACK
+        shadow.setShadowLayer(50f, 0f, 40f, alpha(Color.BLACK, .5f))
+        c.drawRoundRect(r, 44f, 44f, shadow)
+        shadow.clearShadowLayer()
+        glassRect.set(r)
+        glass(c, glassRect, 44f, 0x8C141416.toInt(), rimBoost = 1f)   // smoked liquid glass: the photo shows through, blurred
+        c.drawText(g.name, SHEET_X + 64f, SHEET_Y + 98f, sheetTitle)
+        val sw = Wiz.SWATCHES.getOrNull(g.swatch)
+        c.drawText(if (g.on) "On · ${g.dim}% · ${sw?.name ?: "Scene"}" else "Off", SHEET_X + 64f, SHEET_Y + 141f, sheetSub)
+        // power switch, top right (an iOS switch at 1.5x)
+        val sr = SHEET_X + SHEET_W - 64f; val sl = sr - 78f; val st = SHEET_Y + 64f
+        fill.color = if (g.on) 0xFF30D158.toInt() else 0xFF39393D.toInt()
+        c.drawRoundRect(sl, st, sr, st + 48f, 24f, 24f, fill)
+        fill.color = Color.WHITE
+        c.drawCircle(if (g.on) sr - 24f else sl + 24f, st + 24f, 21f, fill)
+        // brightness bar
+        val bx = SHEET_X + 64f; val by = SHEET_Y + 196f; val bw = 260f; val bh = 540f
+        c.save()
+        if (sheetFocus == -1) c.scale(1.03f, 1.03f, bx + bw / 2, by + bh / 2)
+        clip.reset(); clip.addRoundRect(bx, by, bx + bw, by + bh, 56f, 56f, Path.Direction.CW)
+        c.save()
+        c.clipPath(clip)
+        fill.color = 0x29FFFFFF   // the bar's empty part: a lighter pane of the same glass
+        c.drawRect(bx, by, bx + bw, by + bh, fill)
+        val level = if (g.on) g.dim / 100f else 0f
+        fill.color = col
+        c.drawRect(bx, by + bh * (1 - level), bx + bw, by + bh, fill)
+        c.restore()
+        if (sheetFocus == -1) {
+            stroke.strokeWidth = 5f; stroke.color = TEXT
+            c.drawRoundRect(bx - 4f, by - 4f, bx + bw + 4f, by + bh + 4f, 60f, 60f, stroke)
+        }
+        sun(c, bx + bw / 2, by + 54f)
+        sheetPct.color = if (!g.on || g.dim < 18) TEXT else BASE
+        c.drawText(if (g.on) "${g.dim}%" else "Off", bx + bw / 2, by + bh - 38f, sheetPct)
+        c.restore()
+        // whites and colors
+        c.drawText("WHITES", SHEET_X + 392f, SHEET_Y + 227f, sheetGroup)
+        c.drawText("COLORS", SHEET_X + 392f, SHEET_Y + 431f, sheetGroup)
+        for (i in Wiz.SWATCHES.indices) {
+            val row = i / 4; val colIdx = i % 4
+            val cx = SHEET_X + 392f + 56f + colIdx * 156f
+            val cy = SHEET_Y + (if (row == 0) 250f else 454f + (row - 1) * 148f) + 56f
+            val focused = i == sheetFocus
+            val rad = if (focused) 56f * 1.12f else 56f
+            fill.color = Wiz.SWATCHES[i].color
+            c.drawCircle(cx, cy, rad, fill)
+            if (i == g.swatch) { stroke.strokeWidth = 6f; stroke.color = alpha(Color.BLACK, .55f); c.drawCircle(cx, cy, 19f, stroke) }
+            if (focused) {
+                stroke.strokeWidth = 5f
+                stroke.color = 0xFF1C1C1E.toInt(); c.drawCircle(cx, cy, rad + 2.5f, stroke)
+                stroke.color = TEXT; c.drawCircle(cx, cy, rad + 7.5f, stroke)
+            }
+        }
+        val hint = if (sheetFocus >= 0) Wiz.SWATCHES[sheetFocus].name else "▲ ▼ brightness   OK on / off   ▶ colors"
+        c.drawText(hint, SHEET_X + 392f, SHEET_Y + 769f, sheetSub)
+        c.restoreToCount(layer)
+    }
+
+    private fun sun(c: Canvas, cx: Float, cy: Float) {
+        val col = alpha(Color.WHITE, .75f)
+        fill.color = col
+        c.drawCircle(cx, cy, 9f, fill)
+        stroke.strokeWidth = 3.5f; stroke.strokeCap = Paint.Cap.ROUND; stroke.color = col
+        for (k in 0 until 8) {
+            val a = k * Math.PI / 4
+            val co = Math.cos(a).toFloat(); val si = Math.sin(a).toFloat()
+            c.drawLine(cx + co * 15f, cy + si * 15f, cx + co * 20f, cy + si * 20f, stroke)
+        }
+    }
 
     private fun drawGear(c: Canvas) {
         val s = 1 + 0.1f * gear
